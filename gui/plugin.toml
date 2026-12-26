@@ -1,7 +1,7 @@
 id = "shell-monitor"
 name = "Shell Monitor"
 description = "Monitor shell commands by session and subagent, follow output and confirm stops"
-version = "0.2.0"
+version = "0.2.1"
 contract = "1.22"
 entry = "init.ts"
 capabilities = ["server-write"]

@@ -401,6 +401,19 @@ test('pannello: /shells, albero, filtro, copia, apertura sessione e stop polling
   h.timers[2]()
   await flush()
   assert.match(JSON.stringify(draw()), /Errore 1/)
+  // The parent and child share card columns even exactly at the responsive breakpoints.
+  h.list = [info('sh_parent', 'ses_main')]
+  h.timers[2]()
+  await flush()
+  for (const width of [260, 289, 290, 409, 410, 540]) {
+    const panel = draw(width)
+    const cards = panel.filter((node) => node.key?.startsWith('sh_'))
+    assert.equal(cards.length, 2)
+    assert.ok(cards.every((card) => card.w === 'full' && !card.pl))
+    assert.equal(panel.filter((node) => node.w === 86 && node.shrink === false).length, width >= 410 ? 2 : 0)
+    assert.equal(panel.filter((node) => node.tabular && node.w === 72).length, width >= 290 ? 2 : 0)
+    assert.equal(panel.filter((node) => node.pl > 0).length, 1, 'only the child heading is indented')
+  }
   const before = h.version
   h.lang = 'en'
   h.languageChanged()

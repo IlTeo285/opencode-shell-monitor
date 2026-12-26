@@ -5,7 +5,7 @@
 [![OpenCode Desktop V2](https://img.shields.io/badge/OpenCode_Desktop-V2-535b70)](https://opencode.ai/docs/build/plugins/gui/)
 [![English and Italian](https://img.shields.io/badge/UI-EN_%C2%B7_IT-7756b6)](README.it.md)
 
-[Download ZIP](https://github.com/IlTeo285/opencode-shell-monitor/releases/download/v0.2.0/shell-monitor-0.2.0.zip) · [Italiano](README.it.md) · [Report an issue](https://github.com/IlTeo285/opencode-shell-monitor/issues)
+[Download ZIP](https://github.com/IlTeo285/opencode-shell-monitor/releases/download/v0.2.1/shell-monitor-0.2.1.zip) · [Italiano](README.it.md) · [Report an issue](https://github.com/IlTeo285/opencode-shell-monitor/issues)
 
 When several agents run builds and tests at once, open **`/shells`** to see which session owns each command. Follow its output, jump to the conversation or stop a running command after confirmation.
 

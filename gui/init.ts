@@ -164,6 +164,9 @@ export default plugin.defineWindow((ctx) => {
         const { rows, owners, log, stopping, warning, loading } = m.state
         const selected = log && rows.get(log.id)
         const compact = props.width < 400
+        // Only branch headings are indented. Every card shares the same columns.
+        const showAgent = props.width >= 410
+        const showDuration = props.width >= 290
         const button = (
           label: string,
           icon: IconName | undefined,
@@ -376,13 +379,13 @@ export default plugin.defineWindow((ctx) => {
           function draw(branch: Branch, depth: number) {
             for (const [id, b] of branch.children) {
               const owner = owners.get(id),
-                pad = Math.min(Math.max(0, props.width - 255), Math.min(depth, 5) * (compact ? 8 : 13))
+                headingIndent = Math.min(Math.max(0, props.width - 225), Math.min(depth, 5) * (compact ? 8 : 13))
               const label = id ? owner?.title || id : t('unassigned')
               const navigate = () => {
                 if (!tabs.Open({ server: session!.serverId, sessionId: id })) toast.Error(t('unavailable'))
               }
               tree.push(
-                ui.row({ w: 'full', align: 'center', gap: 3, pl: pad, py: 1 }, [
+                ui.row({ w: 'full', align: 'center', gap: 3, pl: headingIndent, py: 1 }, [
                   button(
                     t(folded.has(id) ? 'expandBranch' : 'collapseBranch'),
                     folded.has(id) ? 'chevron-right' : 'chevron-down',
@@ -398,7 +401,7 @@ export default plugin.defineWindow((ctx) => {
                     mono: true,
                     size: 12,
                     weight: 'semibold',
-                    color: 'text-weak',
+                    color: 'text-base',
                     truncate: true,
                     help: label,
                   }),
@@ -418,115 +421,151 @@ export default plugin.defineWindow((ctx) => {
                   redraw()
                 }
                 const agent = owner?.agent || (id ? t('agent') : 'shell')
+                const elapsed = duration(r)
+                const location = `${status(r)} · ${r.cwd}`
                 tree.push(
-                  ui.col({ w: 'full', pl: pad }, [
-                    ui.frame(
-                      {
-                        key: r.id,
-                        w: 'full',
-                        pr: 5,
-                        radius: 8,
-                        clip: true,
-                        border: 'border-weak',
-                        fill: r.id === selected?.id ? 'surface-selected' : 'surface-1',
-                      },
-                      [
-                        ui.row({ w: 'full', align: 'center' }, [
-                          ui.frame(
-                            {
-                              grow: 1,
-                              minW: 0,
-                              direction: 'row',
-                              align: 'start',
-                              hover: 'surface-hover',
-                              gap: compact ? 4 : 7,
-                              px: compact ? 5 : 9,
-                              py: 8,
-                              cursor: 'pointer',
-                              label: t('details'),
-                              onPress: view.Handler(toggle),
-                            },
-                            [
-                              ui.text(isOpen ? '⌄' : '›', { size: 14, color: 'text-weaker' }),
-                              live
-                                ? ui.text('◉', { size: 13, color: long ? 'status-warning' : 'status-info' })
-                                : ui.icon(icon, {
-                                    size: 14,
-                                    color: failed(r)
-                                      ? 'status-danger'
-                                      : r.status === 'exited'
-                                        ? 'status-success'
-                                        : 'text-weak',
-                                  }),
-                              ui.col({ grow: 1, minW: 0, gap: 4 }, [
-                                ui.row({ w: 'full', gap: 6, align: 'center' }, [
-                                  ui.text(r.command.replace(/\s+/g, ' ').slice(0, 160), {
-                                    grow: 1,
-                                    minW: 0,
-                                    mono: true,
-                                    weight: 'semibold',
-                                    size: 13,
-                                    truncate: true,
-                                  }),
-                                  ...(props.width - pad >= 410
-                                    ? [
-                                        ui.frame(
-                                          {
-                                            border: 'border-base',
-                                            radius: 3,
-                                            px: 4,
-                                            fill: 'surface-2',
-                                            maxW: 86,
-                                            clip: true,
-                                          },
-                                          [weak(agent)],
-                                        ),
-                                      ]
-                                    : []),
-                                  ...(props.width - pad >= 290 ? [weak(duration(r))] : []),
-                                ]),
-                                ui.text(
-                                  `${props.width - pad >= 290 ? i18n.Date(r.time.started, 'monthDayTime') : duration(r)}  ·  PID ${r.pid ?? '—'}`,
-                                  {
-                                    size: 11,
-                                    color: 'text-weak',
-                                    mono: true,
-                                    truncate: true,
+                  ui.frame(
+                    {
+                      key: r.id,
+                      w: 'full',
+                      pr: 5,
+                      radius: 8,
+                      clip: true,
+                      border: 'border-weak',
+                      fill: r.id === selected?.id ? 'surface-selected' : 'surface-1',
+                    },
+                    [
+                      ui.row({ w: 'full', align: 'center' }, [
+                        ui.frame(
+                          {
+                            grow: 1,
+                            minW: 0,
+                            direction: 'row',
+                            align: 'start',
+                            hover: 'surface-hover',
+                            gap: compact ? 4 : 7,
+                            px: compact ? 5 : 9,
+                            py: 8,
+                            cursor: 'pointer',
+                            label: t('details'),
+                            onPress: view.Handler(toggle),
+                          },
+                          [
+                            ui.icon(isOpen ? 'chevron-down' : 'chevron-right', { size: 14, color: 'icon-base' }),
+                            live
+                              ? ui.text('◉', {
+                                  w: 14,
+                                  textAlign: 'center',
+                                  size: 13,
+                                  color: long ? 'status-warning' : 'status-info',
+                                })
+                              : ui.icon(icon, {
+                                  size: 14,
+                                  color: failed(r)
+                                    ? 'status-danger'
+                                    : r.status === 'exited'
+                                      ? 'status-success'
+                                      : 'text-weak',
+                                }),
+                            ui.col({ grow: 1, minW: 0, gap: 4 }, [
+                              ui.row({ w: 'full', gap: 6, align: 'center' }, [
+                                ui.text(r.command.replace(/\s+/g, ' ').slice(0, 160), {
+                                  grow: 1,
+                                  minW: 0,
+                                  mono: true,
+                                  weight: 'semibold',
+                                  size: 13,
+                                  truncate: true,
+                                }),
+                                ...(showAgent
+                                  ? [
+                                      ui.frame(
+                                        {
+                                          border: 'border-base',
+                                          radius: 3,
+                                          px: 4,
+                                          fill: 'surface-2',
+                                          w: 86,
+                                          shrink: false,
+                                          clip: true,
+                                        },
+                                        [
+                                          ui.text(agent, {
+                                            w: 'full',
+                                            textAlign: 'center',
+                                            mono: true,
+                                            size: 12,
+                                            color: 'text-strong',
+                                            truncate: true,
+                                            help: agent,
+                                          }),
+                                        ],
+                                      ),
+                                    ]
+                                  : []),
+                                ...(showDuration
+                                  ? [
+                                      ui.text(elapsed, {
+                                        w: 72,
+                                        shrink: false,
+                                        textAlign: 'end',
+                                        mono: true,
+                                        tabular: true,
+                                        size: 12,
+                                        color: 'text-base',
+                                        truncate: true,
+                                        help: elapsed,
+                                      }),
+                                    ]
+                                  : []),
+                              ]),
+                              ui.text(
+                                `${showDuration ? i18n.Date(r.time.started, 'monthDayTime') : elapsed}  ·  PID ${r.pid ?? '—'}`,
+                                {
+                                  size: 11,
+                                  color: 'text-base',
+                                  mono: true,
+                                  truncate: true,
+                                },
+                              ),
+                              ui.text(location, {
+                                color: 'text-base',
+                                size: 12,
+                                mono: true,
+                                truncate: true,
+                                help: location,
+                              }),
+                            ]),
+                          ],
+                        ),
+                        ui.col({ w: 24, minW: 24, shrink: false, gap: 4, align: 'center' }, [
+                          button('Log', 'terminal', () => choose(r.id), false, selected?.id === r.id),
+                          ...(live
+                            ? [
+                                button(
+                                  t('stop'),
+                                  'stop',
+                                  () => {
+                                    task.spawn(() => m!.stop(r))
                                   },
+                                  !write || !!stopping,
                                 ),
-                                weak(`${status(r)} · ${r.cwd}`),
-                              ]),
-                            ],
-                          ),
-                          ui.col({ w: 24, minW: 24, shrink: false, gap: 4, align: 'center' }, [
-                            button('Log', 'terminal', () => choose(r.id), false, selected?.id === r.id),
-                            ...(live
-                              ? [
-                                  button(
-                                    t('stop'),
-                                    'stop',
-                                    () => {
-                                      task.spawn(() => m!.stop(r))
-                                    },
-                                    !write || !!stopping,
-                                  ),
-                                ]
-                              : []),
-                          ]),
+                              ]
+                            : []),
                         ]),
-                        ...(isOpen
-                          ? [
-                              ui.col({ px: 12, pb: 10, gap: 5 }, [
-                                weak(`${agent} · ${owner?.model?.id || t('noModel')} · ${r.id}`),
-                                ui.col({ maxH: 120, scrollY: true }, [
-                                  ui.text(r.command, { mono: true, wrap: true, selectable: true, size: 12 }),
-                                ]),
+                      ]),
+                      ...(isOpen
+                        ? [
+                            ui.col({ px: 12, pb: 10, gap: 5 }, [
+                              weak(`${agent} · ${owner?.model?.id || t('noModel')} · ${r.id}`),
+                              ui.col({ maxH: 120, scrollY: true }, [
+                                ui.text(r.command, { mono: true, wrap: true, selectable: true, size: 12 }),
                               ]),
-                            ]
-                          : []),
-                      ],
-                    ),
-                  ]),
+                            ]),
+                          ]
+                        : []),
+                    ],
+                  ),
                 )
               }
               draw(b, depth + 1)

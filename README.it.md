@@ -5,7 +5,7 @@
 [![OpenCode Desktop V2](https://img.shields.io/badge/OpenCode_Desktop-V2-535b70)](https://opencode.ai/docs/build/plugins/gui/)
 [![Italiano e inglese](https://img.shields.io/badge/UI-IT_%C2%B7_EN-7756b6)](README.md)
 
-[English](README.md) · [Scarica la versione 0.2.0](https://github.com/IlTeo285/opencode-shell-monitor/releases/download/v0.2.0/shell-monitor-0.2.0.zip)
+[English](README.md) · [Scarica la versione 0.2.1](https://github.com/IlTeo285/opencode-shell-monitor/releases/download/v0.2.1/shell-monitor-0.2.1.zip)
 
 Plugin GUI per OpenCode Desktop V2. Il comando `/shells` o **Ctrl+P → Shell Monitor** apre il pannello **Shells**.
 
