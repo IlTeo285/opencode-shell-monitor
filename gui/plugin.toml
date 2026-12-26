@@ -1,0 +1,7 @@
+id = "shell-monitor"
+name = "Shell Monitor"
+description = "Shell di OpenCode per sessione e subagente, output e arresto con conferma"
+version = "0.1.1"
+contract = "1.22"
+entry = "init.ts"
+capabilities = ["server-write"]
