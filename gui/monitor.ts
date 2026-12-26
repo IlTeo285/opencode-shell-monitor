@@ -58,6 +58,8 @@ export default function monitor(
   const api = ctx.GetService('Server'),
     dialog = ctx.GetService('Dialog'),
     toast = ctx.GetService('Toast')
+  const i18n = ctx.GetService('I18n')
+  const t = (key: string) => i18n.T(key)
   const rows = new Map<string, Row>(),
     owners = new Map<string, Owner>()
   const expires = new Map<string, number>()
@@ -194,9 +196,9 @@ export default function monitor(
           owners.delete(id)
           expires.delete(id)
         }
-      state.warning = partial ? 'Elenco parziale · riprovo automaticamente' : ''
+      state.warning = partial ? 'partial' : ''
     } catch {
-      state.warning = 'Elenco non aggiornato · riprovo automaticamente'
+      state.warning = 'stale'
     } finally {
       fetching = false
       state.loading = false
@@ -267,7 +269,7 @@ export default function monitor(
     } catch {
       if (valid() && state.log === log) {
         log.retry = Date.now() + 4000
-        log.error = log.done ? 'Output rimosso' : 'Output non disponibile'
+        log.error = log.done ? 'removed' : 'outputError'
         redraw()
       }
     } finally {
@@ -286,20 +288,20 @@ export default function monitor(
     try {
       const job = await getJob()
       if (!current()) {
-        toast.Error('Arresto non inviato', 'Lo stato della shell è cambiato.')
+        toast.Error(t('notSent'), t('changed'))
         return
       }
       if ((row.job && row.job !== job?.id) || (job && row.owner && row.owner !== job.sessionID)) throw new Error()
       const ok = await dialog.ConfirmAsync({
-        title: 'Interrompere questa shell?',
+        title: t('confirm'),
         destructive: true,
-        confirmLabel: 'Interrompi',
-        cancelLabel: 'Annulla',
-        body: `${row.command.slice(0, 400)}\n${row.cwd}\n${row.id}${job ? '' : '\nLa rimozione elimina anche l’output conservato dal server.'}`,
+        confirmLabel: t('stop'),
+        cancelLabel: t('cancel'),
+        body: `${row.command.slice(0, 400)}\n${row.cwd}\n${row.id}${job ? '' : '\n' + t('deleteWarning')}`,
       })
       if (!ok) return
       if (!current()) {
-        toast.Error('Arresto non inviato', 'Lo stato della shell è cambiato.')
+        toast.Error(t('notSent'), t('changed'))
         return
       }
       const latest = await getJob()
@@ -330,13 +332,13 @@ export default function monitor(
         rows.set(row.id, { ...row, status: 'killed', time: { ...row.time, completed: Date.now() } })
         if (state.log?.id === row.id) {
           state.log.done = true
-          state.log.error = 'Output rimosso'
+          state.log.error = 'removed'
         }
       }
-      toast.Info('Arresto richiesto')
+      toast.Info(t('requested'))
       if (valid()) await refresh()
     } catch {
-      toast.Error('Arresto non confermato', 'Aggiorna e verifica lo stato della shell.')
+      toast.Error(t('unconfirmed'), t('check'))
     } finally {
       state.stopping = ''
       if (valid()) redraw()

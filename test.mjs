@@ -36,8 +36,19 @@ const job = {
   command: 'npm test',
 }
 
+const catalogs = Object.fromEntries(
+  ['it', 'en'].map((lang) => [lang, JSON.parse(readFileSync(`gui/locales/${lang}.json`, 'utf8'))]),
+)
+test('English and Italian catalogs expose matching keys and placeholders', () => {
+  assert.deepEqual(Object.keys(catalogs.it).sort(), Object.keys(catalogs.en).sort())
+  for (const [key, text] of Object.entries(catalogs.en)) {
+    assert.ok(catalogs.it[key].trim() && text.trim())
+    assert.deepEqual(catalogs.it[key].match(/{{\w+}}/g), text.match(/{{\w+}}/g), key)
+  }
+})
 function setup() {
   const h = {
+    lang: 'it',
     valid: true,
     canWrite: true,
     confirm: true,
@@ -72,6 +83,16 @@ function setup() {
     throw new Error(path)
   }
   const services = {
+    I18n: {
+      Changed: { Connect: (fn) => (h.languageChanged = fn) },
+      Date: () => '12:34',
+      T(key, args = {}) {
+        const catalog = catalogs[h.lang] || catalogs.en
+        const message = catalog[`${key}.${args.count === 1 ? 'one' : 'other'}`] ?? catalog[key]
+        assert.ok(message, `Missing translation: ${key}`)
+        return message.replace(/{{(\w+)}}/g, (_, name) => args[name])
+      },
+    },
     Server: {
       EncodeUri: encodeURIComponent,
       CanWrite: () => h.canWrite,
@@ -338,7 +359,15 @@ test('pannello: /shells, albero, filtro, copia, apertura sessione e stop polling
   }
   for (const width of [240, 320, 425, 540]) {
     const controls = draw(width).filter((node) => node.icon && node.onPress)
-    for (const label of ['Stop', 'Log', 'Copia', 'Chiudi log', 'Apri sessione', 'Aggiorna', 'Chiudi filtri']) {
+    for (const label of [
+      'Interrompi',
+      'Log',
+      'Copia',
+      'Chiudi log',
+      'Apri sessione',
+      'Aggiorna',
+      'Chiudi filtri',
+    ]) {
       const control = controls.find((item) => item.label === label)
       assert.equal(control.help, label)
       assert.equal(control.w, 24)
@@ -346,7 +375,7 @@ test('pannello: /shells, albero, filtro, copia, apertura sessione e stop polling
       assert.equal(control.text, undefined)
     }
   }
-  assert.ok(!draw(260, 310).some((item) => item.label === 'Stop'))
+  assert.ok(!draw(260, 310).some((item) => item.label === 'Interrompi'))
   assert.ok(draw(260, 310).some((item) => item.label === 'Chiudi log'))
   press('Chiudi filtri')
   h.editors[1].SetText('error')
@@ -372,6 +401,14 @@ test('pannello: /shells, albero, filtro, copia, apertura sessione e stop polling
   h.timers[2]()
   await flush()
   assert.match(JSON.stringify(draw()), /Errore 1/)
+  const before = h.version
+  h.lang = 'en'
+  h.languageChanged()
+  assert.ok(h.version > before)
+  assert.match(JSON.stringify(draw()), /1 finished.*1 error.*Error 1/)
+  press('Log')
+  await flush()
+  assert.ok(draw().some((node) => node.label === 'Close log'))
   h.valid = false
   h.panel.onClose({ sessionId: 'ses_main' })
   const n = h.calls.length
@@ -381,6 +418,16 @@ test('pannello: /shells, albero, filtro, copia, apertura sessione e stop polling
   assert.equal(h.calls.length, n)
 })
 
+test('English confirmation warns about output deletion and preserves the command', async () => {
+  const h = setup()
+  h.lang = 'en'
+  h.confirm = false
+  await h.m.refresh()
+  await h.stop()
+  assert.equal(h.prompts[0].title, 'Stop this shell?')
+  assert.match(h.prompts[0].body, /npm test[\s\S]*deletes the output/)
+  assert.equal(h.writes().length, 0)
+})
 test('dopo 404 ferma la lettura del log e conserva la parte già letta', async () => {
   const h = setup()
   await h.m.refresh()

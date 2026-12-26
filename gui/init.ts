@@ -2,13 +2,6 @@ import plugin from '@opencode/plugin'
 import ui from '@opencode/ui'
 import monitor, { type Row } from './monitor'
 
-function status(r: Row) {
-  if (r.status === 'running') return 'Attiva'
-  if (r.status === 'killed') return 'Interrotta'
-  if (r.status === 'timeout') return 'Timeout'
-  if (r.status === 'unknown') return 'Non disponibile'
-  return r.exit ? `Errore ${r.exit}` : 'Terminata'
-}
 function failed(r: Row) {
   return r.status === 'timeout' || (r.status === 'exited' && !!r.exit)
 }
@@ -17,11 +10,6 @@ function duration(r: Row) {
   if (!end) return '—'
   const seconds = Math.max(0, Math.floor((end - r.time.started) / 1000))
   return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
-}
-function started(ms: number) {
-  const date = new Date(ms)
-  const two = (n: number) => String(n).padStart(2, '0')
-  return `${date.getDate()} ${'gen feb mar apr mag giu lug ago set ott nov dic'.split(' ')[date.getMonth()]}, ${two(date.getHours())}:${two(date.getMinutes())}`
 }
 
 export default plugin.defineWindow((ctx) => {
@@ -33,6 +21,11 @@ export default plugin.defineWindow((ctx) => {
     toast = ctx.GetService('Toast')
   const changed = ctx.CreateSignal(),
     redraw = () => changed.Fire()
+  const i18n = ctx.GetService('I18n')
+  const t = (key: string, args?: Record<string, number>) => i18n.T(key, args)
+  const status = (r: Row) =>
+    r.status === 'exited' ? (r.exit ? t('failed', { code: r.exit }) : t('finished')) : t(r.status)
+  i18n.Changed.Connect(redraw)
   const filter = ctx.CreateEditor(),
     search = ctx.CreateEditor()
   filter.Changed.Connect(redraw)
@@ -167,7 +160,7 @@ export default plugin.defineWindow((ctx) => {
           props.sessionId !== session.id ||
           key !== `${session.serverId}:${session.id}:${session.directory}`
         )
-          return weak('Caricamento shell…')
+          return weak(t('loading'))
         const { rows, owners, log, stopping, warning, loading } = m.state
         const selected = log && rows.get(log.id)
         const compact = props.width < 400
@@ -217,12 +210,18 @@ export default plugin.defineWindow((ctx) => {
         if (!logOnly || !selected) {
           const errors = all.filter(failed).length
           const finishedCount = all.filter((r) => r.status !== 'running' && r.status !== 'unknown').length
-          const summary = `${running} attive${finishedCount ? ` · ${finishedCount} concluse` : ''}${errors ? ` · ${errors} errori` : ''}`
+          const summary = [
+            t('activeCount', { count: running }),
+            finishedCount && t('finishedCount', { count: finishedCount }),
+            errors && t('errorCount', { count: errors }),
+          ]
+            .filter(Boolean)
+            .join(' · ')
           const full = all.length > 0 && all.every((r) => open.has(r.id)) && !folded.size
           const hasFilter = !!q || scope !== 'all' || mode !== 'all'
           const controls = [
             button(
-              filters ? 'Chiudi filtri' : hasFilter ? 'Filtri attivi' : 'Filtri',
+              t(filters ? 'filtersClose' : hasFilter ? 'filtersActive' : 'filters'),
               'sliders',
               () => {
                 filters = !filters
@@ -233,12 +232,12 @@ export default plugin.defineWindow((ctx) => {
             ),
             ui.select({
               key: 'order',
-              label: 'Ordine per avvio',
+              label: t('order'),
               w: Math.min(118, Math.max(80, props.width - 90)),
               value: sort,
               options: [
-                { value: 'new', label: 'Più recenti' },
-                { value: 'old', label: 'Meno recenti' },
+                { value: 'new', label: t('newest') },
+                { value: 'old', label: t('oldest') },
               ],
               onChange: view.Handler((e) => {
                 sort = e.value || 'new'
@@ -246,7 +245,7 @@ export default plugin.defineWindow((ctx) => {
               }),
             }),
             button(
-              full ? 'Riduci tutto' : 'Espandi tutto',
+              t(full ? 'collapseAll' : 'expandAll'),
               full ? 'review-collapse-lines' : 'review-expand-lines',
               () => {
                 open.clear()
@@ -280,19 +279,19 @@ export default plugin.defineWindow((ctx) => {
           // Keep the filter toggle pinned. Fields scroll with the cards on short panels.
           const tree: UiNode[] = []
           const fields = props.height < 460 ? tree : nodes
-          if (warning) fields.push(weak(warning))
+          if (warning) fields.push(weak(t(warning)))
           if (filters)
             fields.push(
               ui.frame({ direction: props.width < 290 ? 'col' : 'row', gap: 6, w: 'full' }, [
                 ui.select({
                   key: 'scope',
-                  label: 'Sessione o cartella',
+                  label: t('scope'),
                   ...(props.width < 290 ? { w: 'full' as const } : { grow: 1 }),
                   minW: 0,
                   value: scope,
                   options: [
-                    { value: 'all', label: 'Tutte le sessioni' },
-                    { value: 'here', label: 'Sessione e figli' },
+                    { value: 'all', label: t('allSessions') },
+                    { value: 'here', label: t('sessionTree') },
                     ...dirs.map((d) => ({ value: d, label: d })),
                   ],
                   onChange: view.Handler((e) => {
@@ -302,14 +301,14 @@ export default plugin.defineWindow((ctx) => {
                 }),
                 ui.select({
                   key: 'status',
-                  label: 'Stato shell',
+                  label: t('status'),
                   w: props.width < 290 ? 'full' : 128,
                   value: mode,
                   options: [
-                    { value: 'all', label: 'Tutti gli stati' },
-                    { value: 'live', label: 'Attive' },
-                    { value: 'past', label: 'Concluse' },
-                    { value: 'failed', label: 'Errori' },
+                    { value: 'all', label: t('allStates') },
+                    { value: 'live', label: t('running') },
+                    { value: 'past', label: t('past') },
+                    { value: 'failed', label: t('errors') },
                   ],
                   onChange: view.Handler((e) => {
                     mode = e.value || 'all'
@@ -323,15 +322,15 @@ export default plugin.defineWindow((ctx) => {
                   grow: 1,
                   minW: 0,
                   editor: filter,
-                  placeholder: 'Sessione, agente, comando o PID',
+                  placeholder: t('search'),
                 }),
-                button('Azzera filtri', 'reset', () => {
+                button(t('reset'), 'reset', () => {
                   scope = 'all'
                   mode = 'all'
                   filter.SetText('')
                   redraw()
                 }),
-                button('Aggiorna', 'refresh', refresh),
+                button(t('refresh'), 'refresh', refresh),
               ]),
             )
           type Branch = { children: Map<string, Branch>; shells: Row[] }
@@ -378,15 +377,14 @@ export default plugin.defineWindow((ctx) => {
             for (const [id, b] of branch.children) {
               const owner = owners.get(id),
                 pad = Math.min(Math.max(0, props.width - 255), Math.min(depth, 5) * (compact ? 8 : 13))
-              const label = id ? owner?.title || id : 'Senza sessione associata'
+              const label = id ? owner?.title || id : t('unassigned')
               const navigate = () => {
-                if (!tabs.Open({ server: session!.serverId, sessionId: id }))
-                  toast.Error('Sessione non disponibile')
+                if (!tabs.Open({ server: session!.serverId, sessionId: id })) toast.Error(t('unavailable'))
               }
               tree.push(
                 ui.row({ w: 'full', align: 'center', gap: 3, pl: pad, py: 1 }, [
                   button(
-                    folded.has(id) ? 'Espandi ramo' : 'Riduci ramo',
+                    t(folded.has(id) ? 'expandBranch' : 'collapseBranch'),
                     folded.has(id) ? 'chevron-right' : 'chevron-down',
                     () => {
                       if (folded.has(id)) folded.delete(id)
@@ -404,7 +402,7 @@ export default plugin.defineWindow((ctx) => {
                     truncate: true,
                     help: label,
                   }),
-                  ...(id ? [button('Apri sessione', 'arrow-up-right', navigate)] : []),
+                  ...(id ? [button(t('openSession'), 'arrow-up-right', navigate)] : []),
                 ]),
               )
               if (folded.has(id)) continue
@@ -419,7 +417,7 @@ export default plugin.defineWindow((ctx) => {
                   else open.add(r.id)
                   redraw()
                 }
-                const agent = owner?.agent || (id ? 'agente' : 'shell')
+                const agent = owner?.agent || (id ? t('agent') : 'shell')
                 tree.push(
                   ui.col({ w: 'full', pl: pad }, [
                     ui.frame(
@@ -445,7 +443,7 @@ export default plugin.defineWindow((ctx) => {
                               px: compact ? 5 : 9,
                               py: 8,
                               cursor: 'pointer',
-                              label: 'Dettagli shell',
+                              label: t('details'),
                               onPress: view.Handler(toggle),
                             },
                             [
@@ -488,7 +486,7 @@ export default plugin.defineWindow((ctx) => {
                                   ...(props.width - pad >= 290 ? [weak(duration(r))] : []),
                                 ]),
                                 ui.text(
-                                  `${props.width - pad >= 290 ? started(r.time.started) : duration(r)}  ·  PID ${r.pid ?? '—'}`,
+                                  `${props.width - pad >= 290 ? i18n.Date(r.time.started, 'monthDayTime') : duration(r)}  ·  PID ${r.pid ?? '—'}`,
                                   {
                                     size: 11,
                                     color: 'text-weak',
@@ -505,7 +503,7 @@ export default plugin.defineWindow((ctx) => {
                             ...(live
                               ? [
                                   button(
-                                    'Stop',
+                                    t('stop'),
                                     'stop',
                                     () => {
                                       task.spawn(() => m!.stop(r))
@@ -519,7 +517,7 @@ export default plugin.defineWindow((ctx) => {
                         ...(isOpen
                           ? [
                               ui.col({ px: 12, pb: 10, gap: 5 }, [
-                                weak(`${agent} · ${owner?.model?.id || 'modello n.d.'} · ${r.id}`),
+                                weak(`${agent} · ${owner?.model?.id || t('noModel')} · ${r.id}`),
                                 ui.col({ maxH: 120, scrollY: true }, [
                                   ui.text(r.command, { mono: true, wrap: true, selectable: true, size: 12 }),
                                 ]),
@@ -538,7 +536,7 @@ export default plugin.defineWindow((ctx) => {
           if (finished > limit)
             tree.push(
               ui.button({
-                text: `Mostra altre ${finished - limit} concluse`,
+                text: t('more', { count: finished - limit }),
                 variant: 'outline',
                 size: 'small',
                 w: 'full',
@@ -548,10 +546,7 @@ export default plugin.defineWindow((ctx) => {
                 }),
               }),
             )
-          if (tree.length === prefix)
-            tree.push(
-              weak(loading ? 'Caricamento…' : all.length ? 'Nessuna corrispondenza' : 'Nessuna shell osservata'),
-            )
+          if (tree.length === prefix) tree.push(weak(t(loading ? 'loading' : all.length ? 'noMatches' : 'empty')))
           nodes.push(
             ui.col(
               {
@@ -579,12 +574,12 @@ export default plugin.defineWindow((ctx) => {
           }
           const lines = cached.lines
           const info = !follow
-            ? 'In pausa'
-            : log.error ||
+            ? t('paused')
+            : (log.error && t(log.error)) ||
               (log.done
-                ? 'Fine'
+                ? t('end')
                 : log.reading && !source
-                  ? 'Lettura…'
+                  ? t('reading')
                   : selected.status === 'running'
                     ? 'LIVE'
                     : 'Output')
@@ -598,29 +593,29 @@ export default plugin.defineWindow((ctx) => {
               },
               [
                 ui.row({ w: 'full', align: 'center', gap: 3 }, [
-                  ui.text(`${info} · ${lines.length}${log.clipped ? ' · coda' : ''}`, {
+                  ui.text(`${info} · ${lines.length}${log.clipped ? ' · ' + t('tail') : ''}`, {
                     grow: 1,
                     minW: 0,
                     size: 11,
                     truncate: true,
                     help: info,
                   }),
-                  button(follow ? 'Pausa' : 'Segui', undefined, () => {
+                  button(t(follow ? 'pause' : 'follow'), undefined, () => {
                     paused = follow ? log.text : undefined
                     follow = !follow
                     redraw()
                   }),
                   button(
-                    'Copia',
+                    t('copy'),
                     'copy',
                     () => {
                       system.CopyText(lines.join('\n'))
-                      toast.Info('Output copiato')
+                      toast.Info(t('copied'))
                     },
                     !lines.length,
                   ),
                   button(
-                    expanded ? 'Riduci' : 'Espandi',
+                    t(expanded ? 'shrink' : 'expand'),
                     expanded ? 'collapse' : 'expand',
                     () => {
                       expanded = !expanded
@@ -628,10 +623,10 @@ export default plugin.defineWindow((ctx) => {
                     },
                     logOnly && !expanded,
                   ),
-                  button('Chiudi log', 'close', () => choose('')),
+                  button(t('closeLog'), 'close', () => choose('')),
                 ]),
                 ui.row({ gap: 6, w: 'full', align: 'center' }, [
-                  button(showCommand ? 'Nascondi comando' : 'Mostra comando', 'code', () => {
+                  button(t(showCommand ? 'hideCommand' : 'showCommand'), 'code', () => {
                     showCommand = !showCommand
                     redraw()
                   }),
@@ -657,7 +652,7 @@ export default plugin.defineWindow((ctx) => {
                       ),
                     ]
                   : []),
-                ui.field({ key: 'find', w: 'full', editor: search, placeholder: 'Filtra le righe di output' }),
+                ui.field({ key: 'find', w: 'full', editor: search, placeholder: t('filterOutput') }),
                 ...(lines.length
                   ? [
                       ui.virtualList({
@@ -681,7 +676,7 @@ export default plugin.defineWindow((ctx) => {
                           }),
                       }),
                     ]
-                  : [weak(log.error || (source ? 'Nessuna corrispondenza' : 'Nessun output disponibile'))]),
+                  : [weak(t(log.error || (source ? 'noMatches' : 'noOutput')))]),
               ],
             ),
           )
